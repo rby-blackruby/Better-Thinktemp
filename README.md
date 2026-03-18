@@ -1,6 +1,7 @@
-# 🧊 ThinkTemp
+# 🧊 Better ThinkTemp
 
 A clean, production-grade **ThinkPad fan controller TUI** for Linux.
+This project is a hard fork of the [ThinkTemp project by Aextor84](https://github.com/Aector84/ThinkTemp).
 
 ThinkTemp provides live temperature monitoring and manual fan control directly from your terminal — safely, cleanly, and with kernel-level safeguards.
 
@@ -14,9 +15,9 @@ ThinkTemp provides live temperature monitoring and manual fan control directly f
 
 ## Install Specific Version
 
-git clone https://github.com/Aector84/ThinkTemp.git
+git clone https://gitlab.blackruby.hu/blackruby/thinktemp.git
 cd ThinkTemp
-git checkout v1.1.0
+git checkout v1.2.0
 
 # 🧊 ThinkTemp
 **Terminal fan controller & temperature monitor for ThinkPad laptops on Linux**
@@ -109,7 +110,7 @@ It is designed for users who:
 Clone the repository:
 
 ```bash
-git clone https://github.com/aector84/ThinkTemp.git
+git clone https://gitlab.blackruby.hu/blackruby/thinktemp.git
 cd ThinkTemp
 ```
 
@@ -131,7 +132,7 @@ sudo thinktemp
 
 ## 🐍 Python
 
-- Python **3.8+** (3.9+ recommended)
+- Python **3.10+** 
 
 Check your version:
 
@@ -421,9 +422,9 @@ Reinstall if missing:
 
 ThinkTemp includes:
 
-- Temperature fallback (default 80°C)
+- Temperature fallback (default 90°C)
 - Kernel watchdog timeout
-- Automatic restore on exit
+- Automatic restore on exit or crash
 
 Manual fan control overrides automatic thermal management. Use responsibly.
 
