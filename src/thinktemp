@@ -1,167 +1,78 @@
 #!/usr/bin/env python3
 import os
 import sys
-import glob
 import time
 import termios
 import tty
 import select
-import subprocess
 from rich.console import Console
-from rich.panel import Panel
-from rich.table import Table
 from rich.live import Live
-from rich.layout import Layout
-from rich.text import Text
-from rich.align import Align
-from rich.columns import Columns
-from rich.padding import Padding
 
-FAN_PATH = "/proc/acpi/ibm/fan"
-DEFAULT_THRESHOLD = 80
-VERSION = "1.1.0"
+from core import safety_guard, fan, hw_interface, ui
+from core.fan import FanMode
 
-console = Console()
 
-ASCII_BANNER = Text(
-"""████████╗██╗  ██╗██╗███╗   ██╗██╗  ██╗████████╗███████╗███╗   ███╗██████╗
-╚══██╔══╝██║  ██║██║████╗  ██║██║ ██╔╝╚══██╔══╝██╔════╝████╗ ████║██╔══██╗
-   ██║   ███████║██║██╔██╗ ██║█████╔╝    ██║   █████╗  ██╔████╔██║██████╔╝
-   ██║   ██╔══██║██║██║╚██╗██║██╔═██╗    ██║   ██╔══╝  ██║╚██╔╝██║██╔═══╝
-   ██║   ██║  ██║██║██║ ╚████║██║  ██╗   ██║   ███████╗██║ ╚═╝ ██║██║
-   ╚═╝   ╚═╝  ╚═╝╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝   ╚═╝   ╚══════╝╚═╝     ╚═╝╚═╝""",
-style="bold cyan"
-)
-
+VERSION = "1.2.0" # @ blackruby.hu
 
 def require_root():
     if os.geteuid() != 0:
+        console = Console()
         console.print("[red]ThinkTemp must be run as root.[/red]")
         sys.exit(1)
 
 
-def write_fan(command: str):
-    with open(FAN_PATH, "w") as f:
-        f.write(command)
-
-
-def get_fan_info():
-    with open(FAN_PATH) as f:
-        data = f.read().splitlines()
-    speed = [x for x in data if "speed" in x][0].split(":")[1].strip()
-    level = [x for x in data if "level" in x][0].split(":")[1].strip()
-    return speed, level
-
-
-def get_hwmon_fans():
-    fans = []
-    for path in glob.glob("/sys/class/hwmon/hwmon*/fan*_input"):
-        try:
-            with open(path) as f:
-                rpm = f.read().strip()
-                if rpm and rpm != "0":
-                    fans.append(rpm)
-        except:
-            pass
-    return fans
-
-
-def get_cpu_temp():
-    output = subprocess.check_output(["sensors"]).decode()
-    for line in output.splitlines():
-        if "Package id 0" in line:
-            return float(line.split("+")[1].split("°")[0])
-    return 0.0
-
-
-def build_layout(threshold):
-    temp = get_cpu_temp()
-    speed, level = get_fan_info()
-
-    # Safety fallback
-    if temp >= threshold:
-        write_fan("level auto")
-        level = "auto"
-
-    color = "green"
-    if temp >= 60:
-        color = "yellow"
-    if temp >= 75:
-        color = "red"
-
-    status = Table.grid(padding=1)
-    status.add_row("CPU Temp:", f"[{color}]{temp:.1f} °C[/]")
-
-    hwmon_fans = get_hwmon_fans()
-
-    if len(hwmon_fans) > 1:
-        for i, rpm in enumerate(hwmon_fans, 1):
-            status.add_row(f"Fan {i}:", f"{rpm} RPM")
-    else:
-        status.add_row("Fan Speed:", f"{speed} RPM")
-
-    status.add_row("Fan Level:", level)
-    status.add_row("Fallback:", f"{threshold} °C")
-
-    status_panel = Panel(status, title="Status", expand=False)
-
-    controls = Table.grid(padding=1)
-    controls.add_row("0", "Fan OFF")
-    controls.add_row("1–7", "Manual Levels")
-    controls.add_row("a", "Auto Mode")
-    controls.add_row("s", "Silent (1)")
-    controls.add_row("b", "Balanced (3)")
-    controls.add_row("p", "Performance (6)")
-    controls.add_row("q", "Quit + Restore Auto")
-
-    controls_panel = Panel(controls, title="Controls", expand=False)
-
-    body = Align.center(
-        Columns([status_panel, controls_panel], equal=True, expand=False)
-    )
-
-    header = Align.center(Panel(ASCII_BANNER, expand=False))
-
-    layout = Layout()
-    layout.split_column(
-        Layout(header, size=17),
-        Layout(Padding(body, (1, 0, 0, 0)))
-    )
-
-    return layout
-
-
 def main():
     require_root()
-    threshold = DEFAULT_THRESHOLD
 
+    safety_guard.apply_safety_guard()
+
+    fan_mode = FanMode.AUTO
+    fan_level_manual_only = 5
+    is_running = True
+
+    # Only god knows what this does
     fd = sys.stdin.fileno()
     old_settings = termios.tcgetattr(fd)
     tty.setcbreak(fd)
 
     try:
-        with Live(build_layout(threshold), refresh_per_second=4, screen=True) as live:
+        # Get initial temp
+        temp = hw_interface.get_cpu_temp()
+        with Live(ui.build_layout(fan_mode, temp, safety_guard.CPU_TEMP_THRESHOLD), refresh_per_second=1, screen=True) as live:
             while True:
-                live.update(build_layout(threshold))
+                if not is_running:
+                    fan.reset_fan_default()
+                    break
+
+                temp = hw_interface.get_cpu_temp()
+
+                if fan_mode == FanMode.MANUAL :
+                    fan.set_speed(fan_mode, temp, fan_level_manual_only)
+                else:
+                    fan.set_speed(fan_mode, temp)
+
+                live.update(ui.build_layout(fan_mode, temp, safety_guard.CPU_TEMP_THRESHOLD))
 
                 if select.select([sys.stdin], [], [], 0)[0]:
                     key = sys.stdin.read(1)
 
-                    if key == "q":
-                        write_fan("level auto")
-                        break
-                    elif key == "a":
-                        write_fan("level auto")
-                    elif key in "01234567":
-                        write_fan(f"level {key}")
-                    elif key == "s":
-                        write_fan("level 1")
-                    elif key == "b":
-                        write_fan("level 3")
-                    elif key == "p":
-                        write_fan("level 6")
+                    match key:
+                        case "q":
+                            fan_mode = FanMode.AUTO
+                            is_running = False
+                        case "a":
+                            fan_mode = FanMode.AUTO
+                        case _ if key in "01234567":
+                            fan_mode = FanMode.MANUAL
+                            fan_level_manual_only = int(key)
+                        case "s":
+                            fan_mode = FanMode.SILENT
+                        case "b":
+                            fan_mode = FanMode.BALANCED
+                        case "p":
+                            fan_mode = FanMode.PERFORMANCE
 
-                time.sleep(0.1)
+                time.sleep(1)
 
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
