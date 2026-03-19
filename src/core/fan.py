@@ -38,9 +38,9 @@ def __apply_silent_mode(temp):
         hw_interface.reset_fan_to_auto()
 
 class FanMode(Enum):
-    AUTO = "auto"
-    SILENT = "silent"
-    BALANCED = "balanced"
-    PERFORMANCE = "performance"
-    OFF = "off"
-    MANUAL = "manual"
+    OFF = 0
+    AUTO = 1
+    SILENT = 2
+    BALANCED = 3
+    PERFORMANCE = 4
+    MANUAL = 5
