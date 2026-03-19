@@ -4,7 +4,7 @@ set -e
 
 echo "Installing ThinkTemp..."
 
-sudo cp src/thinktemp /usr/local/bin/thinktemp
+sudo ln -s "$(pwd)/src/thinktemp" /usr/local/bin/thinktemp
 sudo chmod +x /usr/local/bin/thinktemp
 
 echo "Installation complete."
