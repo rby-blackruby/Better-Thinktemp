@@ -39,8 +39,8 @@ def build_layout(fan_mode: FanMode, temp, threshold):
     else:
         status.add_row("Fan Speed:", f"{speed} RPM")
 
-    status.add_row("Fan Level:", level)
     status.add_row("Fan Mode:", fan_mode.name)
+    status.add_row("Fan Level:", level)
     status.add_row("Fallback:", f"{threshold} °C")
 
     status_panel = Panel(status, title="Status", expand=False)
